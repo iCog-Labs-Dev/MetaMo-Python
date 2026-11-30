@@ -19,6 +19,10 @@ from applications.gridworld.agents.baseline import BaselineAgent
 from applications.gridworld.agents.metamo import MetaMoAgent
 from applications.gridworld.config import MAX_STEPS
 from applications.gridworld.environment import GridWorld
+from applications.gridworld.outcome_tracking import (
+    create_action_prediction,
+    observe_and_evaluate_action,
+)
 from applications.gridworld.evaluation.metrics import EpisodeLog, MetricsCollector
 from applications.gridworld.runtime import (
     arousal as mot_arousal,
@@ -288,7 +292,23 @@ def _run_episode(
             action = agent.select_action(state)
             alpha = {}
 
+        prediction = None
+        if variant.kind == "metamo":
+            execution_id = (
+                f"gridworld:{variant.name}:{env_seed}:{env.step_count + 1}"
+            )
+            prediction = create_action_prediction(action, execution_id)
+
         next_state, reward, done, info = env.step(action)
+
+        if prediction is not None:
+            observation, outcome_evaluation = observe_and_evaluate_action(
+                prediction,
+                state,
+                next_state,
+            )
+            log.outcome_evaluations.append(outcome_evaluation)
+            log.outcome_records.append((prediction, observation, outcome_evaluation))
 
         if train:
             if variant.kind == "metamo":
