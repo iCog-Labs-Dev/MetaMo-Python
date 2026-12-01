@@ -131,6 +131,9 @@ def test_evaluation_runner_records_q_policy_actions():
         agent=agent,
         variant=variant,
         env_seed=456,
+        agent_seed=123,
+        regime="low",
+        run_phase="evaluation",
         max_steps=3,
         danger_distance=1,
         danger_mineral_probability=0.0,
@@ -147,6 +150,39 @@ def test_evaluation_runner_records_q_policy_actions():
         assert prediction.action_id == observation.action_id
         assert evaluation.execution_id == prediction.execution_id
         assert evaluation.action_id == prediction.action_id
+
+
+
+def test_execution_ids_differ_for_different_agent_and_run_settings():
+    from applications.gridworld.evaluation.runner import (
+        _run_episode,
+        _variant_specs,
+    )
+
+    variant = _variant_specs()["QTrainQEval"]
+
+    def get_execution_id(agent_seed, regime, run_phase):
+        agent = variant.factory(agent_seed)
+        log = _run_episode(
+            agent=agent,
+            variant=variant,
+            env_seed=456,
+            agent_seed=agent_seed,
+            regime=regime,
+            run_phase=run_phase,
+            max_steps=1,
+            danger_distance=1,
+            danger_mineral_probability=0.0,
+            train=(run_phase == "training"),
+        )
+        assert log.outcome_records
+        return log.outcome_records[0][0].execution_id
+
+    baseline_id = get_execution_id(123, "low", "evaluation")
+
+    assert get_execution_id(124, "low", "evaluation") != baseline_id
+    assert get_execution_id(123, "high", "evaluation") != baseline_id
+    assert get_execution_id(123, "low", "training") != baseline_id
 
 
 def test_simulation_runner_records_one_real_metamo_execution():

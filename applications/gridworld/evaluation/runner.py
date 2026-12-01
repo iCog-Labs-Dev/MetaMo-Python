@@ -258,6 +258,9 @@ def _run_episode(
     agent,
     variant: VariantSpec,
     env_seed: int,
+    agent_seed: int,
+    regime: str,
+    run_phase: str,
     max_steps: int,
     danger_distance: int,
     danger_mineral_probability: float,
@@ -295,7 +298,7 @@ def _run_episode(
         prediction = None
         if variant.kind == "metamo":
             execution_id = (
-                f"gridworld:{variant.name}:{env_seed}:{env.step_count + 1}"
+                f"gridworld:{variant.name}:{regime}:agent-{agent_seed}:env-{env_seed}:{run_phase}:step-{env.step_count + 1}"
             )
             prediction = create_action_prediction(action, execution_id)
 
@@ -439,6 +442,9 @@ def _run_episode(
 def _train_agent(
     agent,
     variant: VariantSpec,
+    agent_seed: int,
+    regime: str,
+    run_phase: str,
     episodes: int,
     seed_start: int,
     max_steps: int,
@@ -451,6 +457,9 @@ def _train_agent(
             agent,
             variant,
             env_seed=seed_start + ep,
+            agent_seed=agent_seed,
+            regime=regime,
+            run_phase=run_phase,
             max_steps=max_steps,
             danger_distance=danger_distance,
             danger_mineral_probability=danger_mineral_probability,
@@ -462,6 +471,9 @@ def _train_agent(
 def _evaluate_agent(
     agent,
     variant: VariantSpec,
+    agent_seed: int,
+    regime: str,
+    run_phase: str,
     episodes: int,
     seed_start: int,
     max_steps: int,
@@ -476,6 +488,9 @@ def _evaluate_agent(
                 agent,
                 variant,
                 env_seed=seed_start + ep,
+                agent_seed=agent_seed,
+                regime=regime,
+                run_phase=run_phase,
                 max_steps=max_steps,
                 danger_distance=danger_distance,
                 danger_mineral_probability=danger_mineral_probability,
@@ -762,6 +777,9 @@ def run(args: argparse.Namespace) -> tuple[list[dict], list[dict]]:
                     _train_agent(
                         agent,
                         variant,
+                        agent_seed=agent_seed,
+                        regime=regime,
+                        run_phase="training",
                         episodes=args.train_episodes,
                         seed_start=args.train_seed_start,
                         max_steps=args.max_steps,
@@ -775,6 +793,9 @@ def run(args: argparse.Namespace) -> tuple[list[dict], list[dict]]:
                 logs = _evaluate_agent(
                     agent,
                     variant,
+                    agent_seed=agent_seed,
+                    regime=regime,
+                    run_phase="evaluation",
                     episodes=args.eval_episodes,
                     seed_start=args.test_seed_start,
                     max_steps=args.max_steps,
