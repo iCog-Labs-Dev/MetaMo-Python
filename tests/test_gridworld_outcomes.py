@@ -161,7 +161,7 @@ def test_execution_ids_differ_for_different_agent_and_run_settings():
 
     variant = _variant_specs()["QTrainQEval"]
 
-    def get_execution_id(agent_seed, regime, run_phase):
+    def get_execution_id(agent_seed, regime, run_phase, checkpoint=None):
         agent = variant.factory(agent_seed)
         log = _run_episode(
             agent=agent,
@@ -174,6 +174,7 @@ def test_execution_ids_differ_for_different_agent_and_run_settings():
             danger_distance=1,
             danger_mineral_probability=0.0,
             train=(run_phase == "training"),
+            checkpoint=checkpoint,
         )
         assert log.outcome_records
         return log.outcome_records[0][0].execution_id
@@ -183,6 +184,43 @@ def test_execution_ids_differ_for_different_agent_and_run_settings():
     assert get_execution_id(124, "low", "evaluation") != baseline_id
     assert get_execution_id(123, "high", "evaluation") != baseline_id
     assert get_execution_id(123, "low", "training") != baseline_id
+
+    checkpoint_10_id = get_execution_id(
+        123, "low", "evaluation", checkpoint=10
+    )
+    checkpoint_25_id = get_execution_id(
+        123, "low", "evaluation", checkpoint=25
+    )
+    assert checkpoint_10_id != checkpoint_25_id
+
+
+def test_evaluate_agent_preserves_checkpoint_in_execution_id():
+    from applications.gridworld.evaluation.runner import (
+        _evaluate_agent,
+        _variant_specs,
+    )
+
+    variant = _variant_specs()["QTrainQEval"]
+
+    def get_execution_id(checkpoint):
+        logs = _evaluate_agent(
+            agent=variant.factory(123),
+            variant=variant,
+            agent_seed=123,
+            regime="low",
+            run_phase="learning_transfer_evaluation",
+            episodes=1,
+            seed_start=456,
+            max_steps=1,
+            danger_distance=1,
+            danger_mineral_probability=0.0,
+            audit_compositionality=False,
+            checkpoint=checkpoint,
+        )
+        assert logs[0].outcome_records
+        return logs[0].outcome_records[0][0].execution_id
+
+    assert get_execution_id(10) != get_execution_id(25)
 
 
 def test_simulation_runner_records_one_real_metamo_execution():

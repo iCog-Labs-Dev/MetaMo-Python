@@ -266,6 +266,7 @@ def _run_episode(
     danger_mineral_probability: float,
     train: bool,
     audit_compositionality: bool = False,
+    checkpoint: int | str | None = None,
 ) -> EpisodeLog:
     env = _make_env(env_seed, max_steps, danger_mineral_probability)
     state = env.reset()
@@ -297,8 +298,13 @@ def _run_episode(
 
         prediction = None
         if variant.kind == "metamo":
+            checkpoint_part = (
+                f":checkpoint-{checkpoint}" if checkpoint is not None else ""
+            )
             execution_id = (
-                f"gridworld:{variant.name}:{regime}:agent-{agent_seed}:env-{env_seed}:{run_phase}:step-{env.step_count + 1}"
+                f"gridworld:{variant.name}:{regime}:agent-{agent_seed}:"
+                f"env-{env_seed}:{run_phase}{checkpoint_part}:"
+                f"step-{env.step_count + 1}"
             )
             prediction = create_action_prediction(action, execution_id)
 
@@ -480,6 +486,7 @@ def _evaluate_agent(
     danger_distance: int,
     danger_mineral_probability: float,
     audit_compositionality: bool = True,
+    checkpoint: int | str | None = None,
 ) -> list[EpisodeLog]:
     logs: list[EpisodeLog] = []
     for ep in range(episodes):
@@ -496,6 +503,7 @@ def _evaluate_agent(
                 danger_mineral_probability=danger_mineral_probability,
                 train=False,
                 audit_compositionality=audit_compositionality,
+                checkpoint=checkpoint,
             )
         )
     return logs

@@ -486,6 +486,7 @@ def run(args: argparse.Namespace) -> dict[str, Path]:
                         danger_distance=args.danger_distance,
                         danger_mineral_probability=danger_probability,
                         audit_compositionality=False,
+                        checkpoint=episode,
                     )
                     checkpoint_seed_rows.append(
                         _evaluation_seed_row(
