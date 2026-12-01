@@ -130,11 +130,24 @@ class JsonOutcomeRepository:
         if not isinstance(record, ExecutionRecord):
             raise ValueError("record must be an ExecutionRecord")
 
-        if feedback_record is not None:
+        if record.feedback is None:
+            if feedback_record is not None:
+                raise ValueError(
+                    "feedback record cannot be saved without execution feedback"
+                )
+        else:
+            if feedback_record is None:
+                raise ValueError(
+                    "completed execution must include a feedback record"
+                )
             if not isinstance(feedback_record, FeedbackRecord):
                 raise ValueError("feedback_record must be a FeedbackRecord")
             if feedback_record.execution_id != record.execution_id:
                 raise ValueError("feedback record does not match execution")
+            if feedback_record.category != record.feedback:
+                raise ValueError(
+                    "feedback record category does not match execution feedback"
+                )
 
         data = self._serialize_execution(record)
         data["feedback_record"] = (

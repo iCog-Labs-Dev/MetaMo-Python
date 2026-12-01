@@ -6,6 +6,7 @@ from pathlib import Path
 from core.outcome_evaluation import ObservationStatus, SuccessStatus
 from applications.research_assistant import engine as research_engine
 from applications.research_assistant.outcomes import (
+    ExecutionRecord,
     FeedbackCategory,
     JsonOutcomeRepository,
     OutcomeRecorder,
@@ -28,6 +29,18 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
         self.assertFalse(record.response_generated)
         self.assertIsNone(record.observation)
         self.assertIsNone(record.evaluation)
+
+    def test_execution_rejects_feedback_before_response_generation(self):
+        pending = self.recorder.create_execution("safe_answer")
+
+        with self.assertRaisesRegex(
+            ValueError, "feedback requires a generated response"
+        ):
+            ExecutionRecord(
+                prediction=pending.prediction,
+                response_generated=False,
+                feedback=FeedbackCategory.USEFULNESS_CONFIRMED,
+            )
 
     def test_response_generation_does_not_mean_success(self):
         record = self.recorder.create_execution("safe_answer")
@@ -101,7 +114,7 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
         pending = self.recorder.create_execution("safe_answer")
         completed = self.recorder.create_execution("compare_options")
         self.recorder.mark_response_generated(completed.execution_id)
-        self.recorder.record_feedback(
+        original_completed = self.recorder.record_feedback(
             completed.execution_id, FeedbackCategory.CLARIFICATION_RESOLVED
         )
 
@@ -119,12 +132,74 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
             [record.execution_id for record in completed_records],
             [completed.execution_id],
         )
+
+        reloaded_completed = completed_records[0]
         self.assertEqual(
-            reloaded_repository.load_feedback(completed.execution_id).category,
+            reloaded_completed.feedback,
             FeedbackCategory.CLARIFICATION_RESOLVED,
         )
+        self.assertEqual(
+            reloaded_completed.observation,
+            original_completed.observation,
+        )
+        self.assertEqual(
+            reloaded_completed.evaluation,
+            original_completed.evaluation,
+        )
 
+        feedback_record = reloaded_repository.load_feedback(
+            completed.execution_id
+        )
+        self.assertEqual(
+            feedback_record.category,
+            FeedbackCategory.CLARIFICATION_RESOLVED,
+        )
+        self.assertEqual(
+            feedback_record.execution_id,
+            completed.execution_id,
+        )
 
+    def test_repository_rejects_feedback_record_for_pending_execution(self):
+        from applications.research_assistant.outcomes.feedback import FeedbackRecord
+
+        record = self.recorder.create_execution("safe_answer")
+        feedback_record = FeedbackRecord.create(
+            record.execution_id, FeedbackCategory.USEFULNESS_CONFIRMED
+        )
+
+        with self.assertRaisesRegex(
+            ValueError, "without execution feedback"
+        ):
+            self.recorder.repository.save(record, feedback_record)
+
+    def test_repository_requires_feedback_record_for_completed_execution(self):
+        record = self.recorder.create_execution("safe_answer")
+        self.recorder.mark_response_generated(record.execution_id)
+        completed = self.recorder.record_feedback(
+            record.execution_id, FeedbackCategory.USEFULNESS_CONFIRMED
+        )
+
+        with self.assertRaisesRegex(
+            ValueError, "must include a feedback record"
+        ):
+            self.recorder.repository.save(completed)
+
+    def test_repository_rejects_mismatched_feedback_category(self):
+        from applications.research_assistant.outcomes.feedback import FeedbackRecord
+
+        record = self.recorder.create_execution("safe_answer")
+        self.recorder.mark_response_generated(record.execution_id)
+        completed = self.recorder.record_feedback(
+            record.execution_id, FeedbackCategory.USEFULNESS_CONFIRMED
+        )
+        mismatched_feedback = FeedbackRecord.create(
+            completed.execution_id, FeedbackCategory.ANSWER_CORRECTED
+        )
+
+        with self.assertRaisesRegex(
+            ValueError, "category does not match"
+        ):
+            self.recorder.repository.save(completed, mismatched_feedback)
 
     def test_engine_tracks_final_consensus_action(self):
         from types import SimpleNamespace

@@ -31,6 +31,9 @@ class ExecutionRecord:
         if not isinstance(self.response_generated, bool):
             raise ValueError("response_generated must be a boolean")
 
+        if self.feedback is not None and not self.response_generated:
+            raise ValueError("feedback requires a generated response")
+
         if self.feedback is None:
             if self.observation is not None or self.evaluation is not None:
                 raise ValueError(
