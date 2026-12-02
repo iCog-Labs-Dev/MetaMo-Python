@@ -2,7 +2,7 @@ from typing import Any, List, Tuple
 import numpy as np
 from dataclasses import dataclass
 from core.decision import DecisionResult
-from core.state import MotivationalState, Action
+from core.state import MotivationalState, Action, validate_goal_update
 from core.config import (
     LAX_DISTRIBUTIVE_DELTA,
     PARALLEL_COMPOSITION_DELTA,
@@ -117,7 +117,9 @@ class MetaMoPseudoBimonad:
                 candidate_scores=(empty_score,),
             )
 
-        proposed_delta_g = decision_result.proposed_delta_g.copy()
+        proposed_delta_g = validate_goal_update(
+            decision_result.proposed_delta_g, decision_state.schema
+        ).copy()
         damped_delta_g = self.stability_policy.apply_homeostatic_damping(
             decision_state,
             proposed_delta_g,
@@ -290,6 +292,7 @@ class MetaMoPseudoBimonad:
         """
         Apply a proposed goal update inside the same stabilization path used by the main transition.
         """
+        proposed_delta_g = validate_goal_update(proposed_delta_g, decision_state.schema)
         damped_delta_g = self.stability_policy.apply_homeostatic_damping(decision_state, proposed_delta_g)
         next_state = MotivationalState(
             G=np.clip(decision_state.G + damped_delta_g, 0.0, 1.0),
