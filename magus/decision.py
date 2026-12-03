@@ -4,7 +4,7 @@ import numpy as np
 
 from category.functors import DecisionMonad
 from core.config import LAMBDA_IND, LAMBDA_TRANS
-from core.state import Action, MotivationalState
+from core.state import Action, MotivationalState, validate_goal_update
 from magus.goal_change import DefaultGoalChangeCalculator, GoalChangeCalculator
 from magus.profile import DecisionProfile
 from core.decision import CandidateScoreBreakdown, DecisionResult
@@ -77,13 +77,14 @@ class MagusDecision(DecisionMonad):
         """
         Compute the calculator-derived Delta G for a selected candidate action.
         """
-        return self.goal_change_calculator.delta_g(
+        delta_delta_g = self.goal_change_calculator.delta_g(
             state,
             candidate,
             feedback,
             lambda_ind=LAMBDA_IND,
             lambda_trans=LAMBDA_TRANS,
         )
+        return validate_goal_update(delta_delta_g, state.schema)
 
     def decide(
         self,

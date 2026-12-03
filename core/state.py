@@ -6,6 +6,25 @@ import numpy as np
 from core.schema import DEFAULT_MOTIVATION_SCHEMA, MotivationSchema
 
 
+def _require_finite(values: np.ndarray, name: str) -> None:
+    """Raise ValueError if `values` contains NaN or infinity."""
+    if not np.all(np.isfinite(values)):
+        raise ValueError(f"{name} must contain only finite values (no NaN or inf)")
+
+
+def validate_goal_update(
+    delta_g, schema: MotivationSchema = DEFAULT_MOTIVATION_SCHEMA
+) -> np.ndarray:
+    """Validate a proposed goal update (Delta G) before it is applied or scored."""
+    delta_g = np.asarray(delta_g, dtype=float)
+    if delta_g.ndim != 1:
+        raise ValueError("Delta G vector must be one-dimensional")
+    if delta_g.shape[0] != schema.num_goals:
+        raise ValueError(f"Delta G vector must have length {schema.num_goals}")
+    _require_finite(delta_g, "Proposed goal update (delta_g)")
+    return delta_g
+
+
 @dataclass
 class MotivationalState:
     """
@@ -29,6 +48,8 @@ class MotivationalState:
             raise ValueError(f"Goal vector must have length {self.schema.num_goals}")
         if self.M.shape[0] != self.schema.num_modulators:
             raise ValueError(f"Modulator vector must have length {self.schema.num_modulators}")
+        _require_finite(self.G, "Goal vector (G)")
+        _require_finite(self.M, "Modulator vector (M)")
 
     def copy(self) -> "MotivationalState":
         """Creates a deep copy of the state for safe functional updates."""
@@ -101,6 +122,8 @@ class Action:
             raise ValueError(f"Correlations vector must have length {self.schema.num_goals}")
         if self.delta_g.shape[0] != self.schema.num_goals:
             raise ValueError(f"Delta G vector must have length {self.schema.num_goals}")
+        _require_finite(self.goal_correlations, "Action goal_correlations")
+        _require_finite(self.delta_g, "Action delta_g")
 
     def goal_correlation(self, name: str) -> float:
         return float(self.goal_correlations[self.schema.goal_index(name)])
