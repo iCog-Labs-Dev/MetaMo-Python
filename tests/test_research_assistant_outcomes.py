@@ -53,7 +53,15 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
     def test_all_feedback_categories_create_observations(self):
         for category in FeedbackCategory:
             with self.subTest(category=category):
-                record = self.recorder.create_execution("safe_answer")
+                action_id = (
+                    "ask_clarifying_question"
+                    if category in (
+                        FeedbackCategory.CLARIFICATION_RESOLVED,
+                        FeedbackCategory.CLARIFICATION_UNRESOLVED,
+                    )
+                    else "safe_answer"
+                )
+                record = self.recorder.create_execution(action_id)
                 self.recorder.mark_response_generated(record.execution_id)
                 updated = self.recorder.record_feedback(
                     record.execution_id, category
@@ -61,7 +69,7 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
 
                 self.assertEqual(updated.feedback, category)
                 self.assertEqual(
-                    updated.observation.action_id, "safe_answer"
+                    updated.observation.action_id, action_id
                 )
                 self.assertEqual(
                     updated.observation.provenance["feedback_received"],
@@ -76,6 +84,48 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
                     updated.evaluation.success_status,
                     SuccessStatus.NOT_EVALUATED,
                 )
+
+    def test_clarification_resolved_has_zero_prediction_error(self):
+        record = self.recorder.create_execution("ask_clarifying_question")
+        self.recorder.mark_response_generated(record.execution_id)
+
+        updated = self.recorder.record_feedback(
+            record.execution_id, FeedbackCategory.CLARIFICATION_RESOLVED
+        )
+
+        self.assertEqual(
+            updated.observation.observed_effects["clarification_resolution"],
+            1.0,
+        )
+        self.assertEqual(
+            updated.evaluation.prediction_errors["clarification_resolution"],
+            0.0,
+        )
+        self.assertEqual(
+            updated.evaluation.observation_status,
+            ObservationStatus.FULLY_OBSERVED,
+        )
+
+    def test_clarification_unresolved_has_negative_prediction_error(self):
+        record = self.recorder.create_execution("ask_clarifying_question")
+        self.recorder.mark_response_generated(record.execution_id)
+
+        updated = self.recorder.record_feedback(
+            record.execution_id, FeedbackCategory.CLARIFICATION_UNRESOLVED
+        )
+
+        self.assertEqual(
+            updated.observation.observed_effects["clarification_resolution"],
+            0.0,
+        )
+        self.assertEqual(
+            updated.evaluation.prediction_errors["clarification_resolution"],
+            -1.0,
+        )
+        self.assertEqual(
+            updated.evaluation.observation_status,
+            ObservationStatus.FULLY_OBSERVED,
+        )
 
     def test_repository_rejects_unsafe_execution_ids(self):
         for execution_id in ("../outside", "folder/file", "bad id"):
@@ -112,7 +162,7 @@ class TestResearchAssistantOutcomes(unittest.TestCase):
 
     def test_pending_and_completed_records_survive_reload(self):
         pending = self.recorder.create_execution("safe_answer")
-        completed = self.recorder.create_execution("compare_options")
+        completed = self.recorder.create_execution("ask_clarifying_question")
         self.recorder.mark_response_generated(completed.execution_id)
         original_completed = self.recorder.record_feedback(
             completed.execution_id, FeedbackCategory.CLARIFICATION_RESOLVED

@@ -22,10 +22,15 @@ class OutcomeRecorder:
             raise ValueError("action_id must be a non-empty string")
 
         execution_id = uuid4().hex
+        expected_effects = {"feedback_received": 1.0}
+
+        if action_id == "ask_clarifying_question":
+            expected_effects["clarification_resolution"] = 1.0
+
         prediction = ActionPrediction(
             execution_id=execution_id,
             action_id=action_id,
-            expected_effects={"feedback_received": 1.0},
+            expected_effects=expected_effects,
         )
         record = ExecutionRecord(prediction=prediction)
         self.repository.save(record)
@@ -74,12 +79,26 @@ class OutcomeRecorder:
         except (ValueError, TypeError):
             raise ValueError(f"Unsupported feedback category: {feedback!r}") from None
 
+        observed_effects = {"feedback_received": 1.0}
+        provenance = {"feedback_received": category.value}
+
+        if category in (
+            FeedbackCategory.CLARIFICATION_RESOLVED,
+            FeedbackCategory.CLARIFICATION_UNRESOLVED,
+        ):
+            observed_effects["clarification_resolution"] = (
+                1.0
+                if category == FeedbackCategory.CLARIFICATION_RESOLVED
+                else 0.0
+            )
+            provenance["clarification_resolution"] = category.value
+
         observation = ActionObservation(
             execution_id=execution_id,
             action_id=record.action_id,
-            observed_effects={"feedback_received": 1.0},
+            observed_effects=observed_effects,
             context_ids=record.prediction.context_ids,
-            provenance={"feedback_received": category.value},
+            provenance=provenance,
         )
 
         evaluation = evaluate_outcome(record.prediction, observation)
