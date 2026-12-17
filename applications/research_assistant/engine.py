@@ -17,9 +17,15 @@ from category.bimonad import MetaMoPseudoBimonad
 from category.diagnostics import MetaMoDiagnosticsSummary
 from category.functors import TranslationFunctor
 from core.state import MotivationalState
+from applications.research_assistant.actions import normalize_action_id
 from applications.research_assistant.calibration import calibrate_perception
 from applications.research_assistant.llm.client import get_perception_from_text
 from applications.research_assistant.llm.conversation import MetaMoChatAssistant
+from applications.research_assistant.outcomes.recorder import OutcomeRecorder
+from applications.research_assistant.outcomes.records import (
+    ExecutionRecord,
+    FeedbackCategory,
+)
 from applications.research_assistant.planning import build_candidates
 from magus.decision import MagusDecision
 from openpsi.appraisal import OpenPsiAppraisal
@@ -64,6 +70,7 @@ class AssistantResponse:
     calibration_adjustments: tuple[str, ...] = ()
     raw_perception: dict[str, Any] = field(default_factory=dict)
     calibrated_perception: dict[str, Any] = field(default_factory=dict)
+    execution_id: str | None = None
 
 
 def format_response(response: AssistantResponse) -> str:
@@ -86,7 +93,10 @@ def format_response(response: AssistantResponse) -> str:
 class MetaMoEngine:
     """Orchestrates the Research Assistant MetaMo pipeline for one user input."""
 
-    def __init__(self):
+    def __init__(self, outcome_recorder: OutcomeRecorder | None = None):
+        self.outcome_recorder = (
+            outcome_recorder if outcome_recorder is not None else OutcomeRecorder()
+        )
         decision = MagusDecision(profile=RESEARCH_ASSISTANT_DECISION_PROFILE)
         appraisal = OpenPsiAppraisal(profile=RESEARCH_ASSISTANT_APPRAISAL_PROFILE)
         self.bimonad = MetaMoPseudoBimonad(appraisal, decision)
@@ -153,7 +163,16 @@ class MetaMoEngine:
             candidates,
         )
 
-        response_text = self.assistant.generate_final_response(user_input, final_action, merged_target)
+        response_text = self.assistant.generate_final_response(
+            user_input, final_action, merged_target
+        )
+
+        execution = self.outcome_recorder.create_execution(
+            normalize_action_id(final_action.id)
+        )
+        execution = self.outcome_recorder.mark_response_generated(
+            execution.execution_id
+        )
 
         self.state_curiosity = next_curiosity
         self.state_ethics = next_ethics
@@ -178,12 +197,19 @@ class MetaMoEngine:
             calibration_adjustments=calibration.adjustments,
             raw_perception=_perception_snapshot(raw_perception),
             calibrated_perception=_perception_snapshot(perception),
+            execution_id=execution.execution_id,
         )
 
     def process_with_context(self, user_input: str, context: str) -> AssistantResponse:
         """Prepend *context* to *user_input* before processing."""
         augmented_input = f"[Paper Context]\n{context}\n\n[User Query]\n{user_input}"
         return self.process(augmented_input)
+
+    def record_feedback(
+        self, execution_id: str, feedback: FeedbackCategory | str
+    ) -> ExecutionRecord:
+        """Record explicit user feedback for a generated response."""
+        return self.outcome_recorder.record_feedback(execution_id, feedback)
 
     def diagnostics_summary(self) -> MetaMoDiagnosticsSummary:
         """Return aggregate MetaMo diagnostics for this engine session."""

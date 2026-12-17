@@ -4,3 +4,6 @@ venv/
 .DS_Store
 .papers/
 .venv/
+
+# Research Assistant runtime outcome records
+.research_assistant_outcomes/
