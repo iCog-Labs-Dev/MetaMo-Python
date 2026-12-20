@@ -193,7 +193,8 @@ def main():
                 if not done_mm:
                     s_mm, reward_mm, lava_mm, done_mm, alpha_mm = step_metamo(
                         metamo, env_mm, s_mm, ep_log_mm,
-                        reward_mm, lava_mm, clank_fn)
+                        reward_mm, lava_mm, clank_fn,
+                        episode_id=episode)
 
             # Auto-advance when both agents finish
             if done_bl and done_mm:

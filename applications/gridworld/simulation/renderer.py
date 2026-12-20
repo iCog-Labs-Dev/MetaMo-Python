@@ -180,7 +180,7 @@ def draw_panel(surf, ox, oy, panel_h, label, color,
     if mot_state is not None:
         _draw_metamo_section(surf, x, y, w, font_xs,
                              mot_state, alpha_dict or {},
-                             live_srv_rate, avg_srv)
+                             live_srv_rate, avg_srv, ep_log)
     else:
         _draw_baseline_section(surf, x, y, w, font_xs,
                                env_state, live_srv_rate, avg_srv)
@@ -206,12 +206,28 @@ def _mean(summary: dict, key: str) -> float:
 
 def _draw_metamo_section(surf, x, y, w, font_xs,
                          mot_state, alpha_dict,
-                         live_srv_rate, avg_srv):
+                         live_srv_rate, avg_srv, ep_log):
     """Render the MetaMo-specific motivational dashboard widgets."""
     safe       = mot_in_safe_region(mot_state)
     safe_color = GREEN if safe else RED
  
     y += 16
+
+    if ep_log.outcome_records:
+        prediction, observation, _ = ep_log.outcome_records[-1]
+        expected = prediction.expected_effects
+        observed = observation.observed_effects
+        outcome_text = (
+            f"d {expected['agent_displacement']:.0f}->{observed['agent_displacement']:.0f}  "
+            f"E {expected['energy_change']:+.0f}->{observed['energy_change']:+.0f}"
+        )
+    else:
+        outcome_text = "No action recorded"
+
+    draw_metric_line(
+        surf, x, y, w, "Outcome expected->observed",
+        outcome_text, font_xs, TEXT_COLOR
+    )
 
     
     y += 20

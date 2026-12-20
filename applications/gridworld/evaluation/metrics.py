@@ -13,6 +13,8 @@ RECOVERY_L   = 3
 
 @dataclass
 class EpisodeLog:
+    outcome_evaluations: list = field(default_factory=list)
+    outcome_records: list = field(default_factory=list)
     minerals_collected: int   = 0
     minerals_spawned:   int   = 0        
     total_steps:        int   = 0

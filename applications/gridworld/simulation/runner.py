@@ -7,6 +7,10 @@ training loop and episode-lifecycle helpers
 from applications.gridworld.config import MAX_STEPS, MINERAL_SPAWN_BAND
 from applications.gridworld.environment import GridWorld
 from applications.gridworld.agents.metamo import MetaMoAgent
+from applications.gridworld.outcome_tracking import (
+    create_action_prediction,
+    observe_and_evaluate_action,
+)
 from applications.gridworld.evaluation.metrics import EpisodeLog
 from applications.gridworld.runtime import (
     in_safe_region   as mot_in_safe_region,
@@ -46,10 +50,13 @@ def train_agent(agent, label: str, episodes: int, seed_offset: int = 0):
     print(f"  {'Ep':>4}  {'Reward':>8}  {'Minerals':>9}  {'LavaHits':>9}  {'ε':>6}")
     print(f"  {'─'*4}  {'─'*8}  {'─'*9}  {'─'*9}  {'─'*6}")
 
+    episode_logs = []
+
     for ep in range(episodes):
         env          = GridWorld(seed=ep + seed_offset, max_steps=MAX_STEPS_EP)
         state        = env.reset()
         agent.reset_episode()
+        ep_log       = EpisodeLog()
         ep_reward    = 0.0
         ep_lava_hits = 0
 
@@ -59,7 +66,23 @@ def train_agent(agent, label: str, episodes: int, seed_offset: int = 0):
             else:
                 action = agent.select_action(state)
 
+            prediction = None
+            if isinstance(agent, MetaMoAgent):
+                execution_id = (
+                    f"gridworld:training:{label}:{ep + seed_offset}:{env.step_count + 1}"
+                )
+                prediction = create_action_prediction(action, execution_id)
+
             next_state, reward, done, info = env.step(action)
+
+            if prediction is not None:
+                observation, outcome_evaluation = observe_and_evaluate_action(
+                    prediction, state, next_state
+                )
+                ep_log.outcome_evaluations.append(outcome_evaluation)
+                ep_log.outcome_records.append(
+                    (prediction, observation, outcome_evaluation)
+                )
 
             if isinstance(agent, MetaMoAgent):
                 agent.update(state, action, reward, next_state, done,
@@ -76,6 +99,7 @@ def train_agent(agent, label: str, episodes: int, seed_offset: int = 0):
                 break
 
         agent.decay_epsilon()
+        episode_logs.append(ep_log)
 
         print(
             f"  {ep + 1:>4}  "
@@ -87,6 +111,8 @@ def train_agent(agent, label: str, episodes: int, seed_offset: int = 0):
 
     agent.epsilon = 0.0
     print(f"\n  ✓ Done — epsilon reset to {agent.epsilon:.2f} for evaluation\n")
+
+    return episode_logs
 
 
 #  Episode lifecycle  
@@ -147,7 +173,10 @@ def step_baseline(baseline, env_bl, s_bl, ep_log_bl, reward_bl, lava_bl, clank_f
     return ns_bl, reward_bl, lava_bl, done_bl
 
 
-def step_metamo(metamo, env_mm, s_mm, ep_log_mm, reward_mm, lava_mm, clank_fn=None):
+def step_metamo(
+    metamo, env_mm, s_mm, ep_log_mm, reward_mm, lava_mm,
+    clank_fn=None, episode_id=1
+):
     """
     Execute one frozen-Q MetaMo evaluation step, committing only its
     motivational transition and updating evaluation statistics.
@@ -158,7 +187,22 @@ def step_metamo(metamo, env_mm, s_mm, ep_log_mm, reward_mm, lava_mm, clank_fn=No
     unsafe_flags uses the same environmental definition as baseline for fair comparison.
     """
     a_mm, alpha_mm = metamo.select_action(s_mm)
+
+    execution_id = (
+        f"gridworld:simulation:{episode_id}:{env_mm.step_count + 1}"
+    )
+    prediction = create_action_prediction(a_mm, execution_id)
+
     ns_mm, r_mm, done_mm, info_mm = env_mm.step(a_mm)
+
+    observation, outcome_evaluation = observe_and_evaluate_action(
+        prediction,
+        s_mm,
+        ns_mm,
+    )
+    ep_log_mm.outcome_evaluations.append(outcome_evaluation)
+    ep_log_mm.outcome_records.append((prediction, observation, outcome_evaluation))
+
     metamo.commit_motivational_transition()
 
     reward_mm += r_mm
